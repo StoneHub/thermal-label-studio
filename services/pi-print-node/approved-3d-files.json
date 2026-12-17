@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "enabled": false,
+  "printerProfileId": "_default",
+  "model": "Geetech M1 Mini",
+  "volume": {"width": 100.0, "depth": 110.0, "height": 100.0},
+  "files": {
+    "foot-canary-v1": {
+      "path": "GM1_tmpmncwvukhstandalone_foot.stl.gcode",
+      "sha256": "cc3afd0bb0496af8ad5912792a85e4595263c0fdce6359f7194ac5580145b655",
+      "octoprintSha1": "99270d8c2d5bc3bc4c40cdf949a3f15630e2be97",
+      "size": 701522,
+      "material": "PLA"
+    }
+  }
+}
