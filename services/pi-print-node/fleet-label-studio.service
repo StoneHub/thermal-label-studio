@@ -1,0 +1,36 @@
+[Unit]
+Description=Fleet Thermal Label Studio and bounded label receiver
+After=network-online.target cups.service tailscaled.service
+Wants=network-online.target cups.service tailscaled.service
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+Environment=PYTHONUNBUFFERED=1
+Environment=FLEET_PRINT_HOST=127.0.0.1
+Environment=FLEET_PRINT_PORT=8142
+Environment=FLEET_LABEL_STUDIO_DIR=/opt/fleet-print-node/studio
+Environment=FLEET_PRINT_STATE_DIR=/var/lib/fleet-print-node
+Environment=FLEET_LABEL_QUEUE=OFFNOVA_N-6140
+ExecStartPre=/usr/bin/test -f /opt/fleet-print-node/studio/index.html
+ExecStart=/usr/bin/python3 /opt/fleet-print-node/label_studio_server.py
+Restart=on-failure
+RestartSec=15s
+StateDirectory=fleet-print-node
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/fleet-print-node
+RestrictSUIDSGID=true
+LockPersonality=true
+# Agent image tools decode screenshots in-process (one at a time, up to 16 MP).
+MemoryMax=192M
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

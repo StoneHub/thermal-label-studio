@@ -9,6 +9,7 @@ Printer discovery and delivery belong to Fleet. The web app can prepare one fixe
 - `packages/core`: canonical `LabelDocument`, Workspace edits, and SVG `RenderArtifact` generation
 - `apps/mcp`: local stdio tools for creating, editing, and previewing labels
 - `apps/web`: static human editor with direct dragging, visual crop with one-tap QR code detection, a Size control, deterministic centered crop or whole-image fit, quarter-turn rotation, element copy/paste, image or PDF import, and one-attempt `PrintIntent` preparation
+- `services/pi-print-node`: lightweight Python Raspberry Pi receiver, Streamable HTTP MCP endpoint (`/mcp`), bounded Phomemo PM-241-BT / OctoPrint adapter, and deploy script (`scripts/deploy-pi-label-studio.sh`) — see [services/pi-print-node/README.md](services/pi-print-node/README.md)
 
 The old Konva editor and Express app remain in Git history and the working tree as reference while the rewrite proves its replacement seams. The Express app is not part of the default development command.
 
