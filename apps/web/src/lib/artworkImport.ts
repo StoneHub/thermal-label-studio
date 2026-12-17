@@ -65,6 +65,17 @@ const MAX_PDF_FILE_BYTES = 32 * 1024 * 1024;
 const MAX_PDF_RASTER_PIXELS = 64_000_000;
 const MAX_PDF_DATA_URL_CHARS = 64 * 1024 * 1024;
 
+export const clipboardArtworkFiles = (
+  clipboardData: Pick<DataTransfer, "files" | "items"> | null | undefined,
+): File[] => {
+  if (!clipboardData) return [];
+  const directFiles = Array.from(clipboardData.files ?? []);
+  if (directFiles.length > 0) return directFiles;
+  return Array.from(clipboardData.items ?? [])
+    .map((item) => item.kind === "file" ? item.getAsFile() : null)
+    .filter((file): file is File => file !== null);
+};
+
 /**
  * Classify a file using its MIME type first, then its extension. Clipboard
  * files often have a blank MIME type or an unhelpful name, so both signals

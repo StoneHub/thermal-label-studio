@@ -3,6 +3,7 @@ import type {
   LabelElement,
   LabelImageElement,
 } from "@tls/core";
+import { fitArtworkWithin } from "./artworkImport";
 
 export interface Point {
   x: number;
@@ -158,6 +159,41 @@ export const resizeImageFromCorner = (
 /** The PM-241-BT prints 8 dots per millimetre. */
 export const LABEL_DOTS_PER_INCH = 203.2;
 export const MIN_IMAGE_SCALE_PERCENT = 10;
+/** Default scale for imported raster images so all edges keep a printable margin. */
+export const DEFAULT_IMAGE_IMPORT_SCALE_PERCENT = 90;
+
+/**
+ * Place a newly imported raster image whole inside the label with a printable
+ * margin so edge-critical artwork (such as QR codes) is never clipped on import.
+ */
+export const placeImportedImage = (
+  artwork: Size,
+  label: Size,
+  scalePercent = DEFAULT_IMAGE_IMPORT_SCALE_PERCENT,
+): ElementGeometry & { fit: "contain" } => {
+  const ratio = clamp(
+    Number.isFinite(scalePercent) ? scalePercent : DEFAULT_IMAGE_IMPORT_SCALE_PERCENT,
+    MIN_IMAGE_SCALE_PERCENT,
+    100,
+  ) / 100;
+  const insetX = (label.width * (1 - ratio)) / 2;
+  const insetY = (label.height * (1 - ratio)) / 2;
+  const placed = fitArtworkWithin(artwork, label, {
+    top: insetY,
+    right: insetX,
+    bottom: insetY,
+    left: insetX,
+  });
+  const width = Math.min(label.width, Math.max(1, Math.round(placed.width)));
+  const height = Math.min(label.height, Math.max(1, Math.round(placed.height)));
+  return {
+    x: Math.round((label.width - width) / 2),
+    y: Math.round((label.height - height) / 2),
+    width,
+    height,
+    fit: "contain",
+  };
+};
 
 /** How much the image box could grow, keeping its shape, before it reaches a label edge. */
 const growthToFill = (image: LabelImageElement, label: Size): number => {

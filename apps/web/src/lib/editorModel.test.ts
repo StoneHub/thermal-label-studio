@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest";
 import { renderLabelDocument, type LabelDocument, type LabelImageElement } from "@tls/core";
 import {
   constrainImageGeometry,
+  DEFAULT_IMAGE_IMPORT_SCALE_PERCENT,
   frameImageToLabel,
+  imageScalePercent,
   initialDocument,
+  placeImportedImage,
   resizeImageFromCorner,
+  scaleImageToPercent,
   withElementGeometry,
 } from "./editorModel";
 
@@ -93,5 +97,46 @@ describe("editor model", () => {
     expect(center.x + constrained.height / 2).toBeLessThanOrEqual(document.size.width);
     expect(center.y - constrained.width / 2).toBeGreaterThanOrEqual(0);
     expect(center.y + constrained.width / 2).toBeLessThanOrEqual(document.size.height);
+  });
+
+  it("places a pasted square QR image whole with a printable margin instead of cropping edges", () => {
+    const placed = placeImportedImage({ width: 500, height: 500 }, document.size);
+    const element: LabelImageElement = {
+      id: "pasted-qr",
+      type: "image",
+      source: "data:image/png;base64,AAAA",
+      ...placed,
+    };
+    const rendered = renderLabelDocument({ ...document, elements: [element] }).source;
+
+    expect(placed).toEqual({
+      x: 40,
+      y: 240,
+      width: 720,
+      height: 720,
+      fit: "contain",
+    });
+    expect(imageScalePercent(element, document.size)).toBe(DEFAULT_IMAGE_IMPORT_SCALE_PERCENT);
+    expect(rendered).toContain('preserveAspectRatio="xMidYMid meet"');
+    expect(rendered).not.toContain('preserveAspectRatio="xMidYMid slice"');
+  });
+
+  it("places wide and tall raster images whole inside the label while preserving fill and scale options", () => {
+    const wide = placeImportedImage({ width: 1600, height: 900 }, document.size);
+    expect(wide).toEqual({ x: 40, y: 398, width: 720, height: 405, fit: "contain" });
+
+    const tall = placeImportedImage({ width: 720, height: 1280 }, document.size);
+    expect(tall).toEqual({ x: 96, y: 60, width: 608, height: 1080, fit: "contain" });
+
+    const element: LabelImageElement = {
+      id: "pasted-wide",
+      type: "image",
+      source: "data:image/png;base64,AAAA",
+      ...wide,
+    };
+    expect(imageScalePercent(element, document.size)).toBe(90);
+    expect(scaleImageToPercent(element, document.size, 100)).toEqual({ x: 0, y: 376, width: 800, height: 450 });
+    expect(scaleImageToPercent(element, document.size, 80)).toEqual({ x: 80, y: 421, width: 640, height: 360 });
+    expect(frameImageToLabel(element, document.size)).toEqual({ x: 0, y: 0, width: 800, height: 1200 });
   });
 });
