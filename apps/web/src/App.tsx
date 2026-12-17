@@ -14,7 +14,7 @@ import {
 import type { LabelTextMeasure } from "@tls/core";
 import { CanvasCrop } from "./components/CanvasCrop";
 import { ImageSizeControl } from "./components/ImageSizeControl";
-import { importArtworkPages } from "./lib/artworkImport";
+import { clipboardArtworkFiles, importArtworkPages } from "./lib/artworkImport";
 import { documentFromArtwork } from "./lib/documentPages";
 import { submitPrintBatch } from "./lib/printBatch";
 import { bakeImageCrops } from "./lib/printCrop";
@@ -29,6 +29,7 @@ import {
   frameImageToLabel,
   imageScalePercent,
   initialDocument,
+  placeImportedImage,
   resizeImageFromCorner,
   scaleImageToPercent,
   withElementGeometry,
@@ -258,10 +259,11 @@ const App: React.FC = () => {
       } else {
         const artwork = importedPages[0];
         const current = activeSession.current();
+        const placement = placeImportedImage(artwork, current.size);
         nextDocument = activeSession.execute({
           type: "add-image", documentId: current.id,
           element: { id: `image-${crypto.randomUUID()}`, type: "image", source: artwork.dataUrl,
-            alt: artwork.name, x: 0, y: 0, width: current.size.width, height: current.size.height, fit: "cover" },
+            alt: artwork.name, ...placement },
         });
       }
       setDocument(nextDocument);
@@ -274,16 +276,22 @@ const App: React.FC = () => {
       setResize(null);
       setResizePreview(null);
       setActivePanel(null);
+      const importedName = importedPages[0].name;
+      const uploadName = file.name.trim() || importedName;
       if (saveOriginal) {
         // Persistence is optional. Do not hold the editor/import lock while the
         // Pi saves the original; imported pages already live in this workspace.
         void saveArtworkSource(file).then((historyItem) => {
           setArtworkHistory((items) => [historyItem, ...items.filter((item) => item.id !== historyItem.id)]);
         }).catch(() => {
-          showStatus(`${file.name} imported; original could not be saved to upload history.`);
+          showStatus(`${uploadName} imported; original could not be saved to upload history.`);
         });
       }
-      showStatus(`${file.name}: ${importedPages.length} ${importedPages.length === 1 ? "page" : "pages"} imported. Fill label is the default.`);
+      showStatus(
+        importedPages[0].sourceKind === "pdf-page"
+          ? `${uploadName}: ${importedPages.length} ${importedPages.length === 1 ? "page" : "pages"} imported. Fill label is the default.`
+          : `${importedName} imported — whole image fitted.`,
+      );
       return true;
     } catch (error) {
       showStatus(error instanceof Error ? error.message : "That file could not be added.");
@@ -511,11 +519,7 @@ const App: React.FC = () => {
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
       if (cropImage) return;
-      const directFiles = Array.from(event.clipboardData?.files ?? []);
-      const itemFiles = Array.from(event.clipboardData?.items ?? [])
-        .map((item) => item.kind === "file" ? item.getAsFile() : null)
-        .filter((file): file is File => file !== null);
-      const files = directFiles.length > 0 ? directFiles : itemFiles;
+      const files = clipboardArtworkFiles(event.clipboardData);
       if (files.length > 0) {
         event.preventDefault();
         void addFiles(files);

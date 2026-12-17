@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { classifyArtworkFile, fitArtworkWithin, importArtwork, importArtworkPages } from "./artworkImport";
+import { classifyArtworkFile, clipboardArtworkFiles, fitArtworkWithin, importArtwork, importArtworkPages } from "./artworkImport";
 
 const pdfjs = vi.hoisted(() => ({
   getDocument: vi.fn(),
@@ -301,5 +301,34 @@ describe("fitArtworkWithin", () => {
       )
     ).toEqual({ x: 130, y: 10, width: 260, height: 260 });
   });
+});
 
+describe("clipboardArtworkFiles", () => {
+  it("reads copied image files from clipboardData.files when present", () => {
+    const qrFile = new File(["png"], "image.png", { type: "image/png" });
+    const clipboardData = {
+      files: [qrFile],
+      items: [{ kind: "file", getAsFile: () => new File(["ignored"], "ignored.png", { type: "image/png" }) }],
+    } as unknown as DataTransfer;
+
+    expect(clipboardArtworkFiles(clipboardData)).toEqual([qrFile]);
+  });
+
+  it("falls back to file entries in clipboardData.items and ignores text items", () => {
+    const qrFile = new File(["png"], "", { type: "image/png" });
+    const clipboardData = {
+      files: [],
+      items: [
+        { kind: "string", getAsFile: () => null },
+        { kind: "file", getAsFile: () => qrFile },
+      ],
+    } as unknown as DataTransfer;
+
+    expect(clipboardArtworkFiles(clipboardData)).toEqual([qrFile]);
+  });
+
+  it("returns an empty list when clipboard data has no files", () => {
+    expect(clipboardArtworkFiles(null)).toEqual([]);
+    expect(clipboardArtworkFiles({ files: [], items: [{ kind: "string", getAsFile: () => null }] } as unknown as DataTransfer)).toEqual([]);
+  });
 });
