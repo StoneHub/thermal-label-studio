@@ -48,7 +48,7 @@ test('Find label or QR crops a QR-only image to the code and blows it up into a 
   const mock = await setup(page);
   await page.getByRole('button', { name: 'Crop', exact: true }).click();
   await page.getByRole('button', { name: 'Find label or QR', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Found a QR code' })).toContainText('example.com/return');
+  await expect(page.getByRole('status').filter({ hasText: 'QR code' })).toContainText('example.com/return');
   await page.getByText('Fine-tune with numbers', { exact: true }).click();
   // The 116 px symbol at (300, 600) plus a 16 px quiet zone on a 720 x 1280 page.
   await expect(page.getByLabel('Left (%)', { exact: true })).toHaveValue('39.4');
@@ -69,7 +69,7 @@ test('Size scales the cropped image and is one undoable edit', async ({ page }) 
   const mock = await setup(page);
   await page.getByRole('button', { name: 'Crop', exact: true }).click();
   await page.getByRole('button', { name: 'Find label or QR', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Found a QR code' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'QR code' })).toBeVisible();
   await page.getByRole('button', { name: 'Use crop', exact: true }).click();
   await page.getByRole('button', { name: 'Controls', exact: true }).click();
   const size = page.getByLabel('Size', { exact: true });

@@ -43,8 +43,8 @@ test('Find label or QR boxes a sideways shipping label, stands it upright and pr
   const mock = await setup(page);
   await page.getByRole('button', { name: 'Crop', exact: true }).click();
   await page.getByRole('button', { name: 'Find label or QR', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Found a shipping label' }))
-    .toContainText('with 3 bar codes. Turned it 90° so it reads upright.');
+  await expect(page.getByRole('status').filter({ hasText: 'Shipping label' }))
+    .toContainText('3 bar codes · turned 90° upright');
   await expect(page.getByRole('button', { name: 'Rotate label, now 90°' })).toBeVisible();
   await page.getByText('Fine-tune with numbers', { exact: true }).click();
   // The label's ink sits at about x 195-1017, y 438-1014 of the 1224 x 1584 page, inside the dashed cut box;

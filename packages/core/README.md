@@ -1,6 +1,6 @@
 # @tls/core
 
-Shared types and render pipeline stubs.
+The canonical `LabelDocument`, Workspace commands, text wrapping, and the SVG `RenderArtifact` renderer. No DOM, Node, or printer dependencies.
 
 ## Commands
 

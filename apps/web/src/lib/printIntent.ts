@@ -34,13 +34,10 @@ export interface PackedMonochromeBitmap {
   readonly blackPixelCount: number;
 }
 
-/** Pack RGBA pixels as a conventional binary PBM. A set bit means black. */
-export function packMonochromePbm(
-  rgba: Uint8ClampedArray,
-  width: number,
-  height: number,
-  threshold = 168,
-): PackedMonochromeBitmap {
+/** Luminance below this prints black. Chosen for thermal contrast on photos and screenshots. */
+export const MONOCHROME_THRESHOLD = 168;
+
+function requireRaster(rgba: Uint8ClampedArray, width: number, height: number, threshold: number): void {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
     throw new Error("Print dimensions must be positive integers.");
   }
@@ -50,7 +47,22 @@ export function packMonochromePbm(
   if (!Number.isFinite(threshold) || threshold < 0 || threshold > 255) {
     throw new Error("Monochrome threshold must be between 0 and 255.");
   }
+}
 
+/** The one rule that decides whether a pixel becomes a printed dot. Preview and print both use it. */
+function isInk(rgba: Uint8ClampedArray, pixel: number, threshold: number): boolean {
+  const luminance = (rgba[pixel] * 299 + rgba[pixel + 1] * 587 + rgba[pixel + 2] * 114) / 1000;
+  return rgba[pixel + 3] >= 128 && luminance < threshold;
+}
+
+/** Pack RGBA pixels as a conventional binary PBM. A set bit means black. */
+export function packMonochromePbm(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+  threshold = MONOCHROME_THRESHOLD,
+): PackedMonochromeBitmap {
+  requireRaster(rgba, width, height, threshold);
   const header = new TextEncoder().encode(`P4\n${width} ${height}\n`);
   const rowBytes = Math.ceil(width / 8);
   const bytes = new Uint8Array(header.length + rowBytes * height);
@@ -59,10 +71,7 @@ export function packMonochromePbm(
 
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      const pixel = (y * width + x) * 4;
-      const alpha = rgba[pixel + 3];
-      const luminance = (rgba[pixel] * 299 + rgba[pixel + 1] * 587 + rgba[pixel + 2] * 114) / 1000;
-      if (alpha >= 128 && luminance < threshold) {
+      if (isInk(rgba, (y * width + x) * 4, threshold)) {
         bytes[header.length + y * rowBytes + Math.floor(x / 8)] |= 1 << (7 - (x % 8));
         blackPixelCount += 1;
       }
@@ -70,6 +79,31 @@ export function packMonochromePbm(
   }
 
   return Object.freeze({ bytes, blackPixelCount });
+}
+
+export interface MonochromePixels {
+  /** Opaque black-or-white RGBA, one pixel per printed dot. */
+  readonly pixels: Uint8ClampedArray;
+  readonly blackPixelCount: number;
+}
+
+/** The same dots packMonochromePbm produces, as RGBA for an on-screen thermal preview. */
+export function monochromePixels(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+  threshold = MONOCHROME_THRESHOLD,
+): MonochromePixels {
+  requireRaster(rgba, width, height, threshold);
+  const pixels = new Uint8ClampedArray(rgba.length);
+  let blackPixelCount = 0;
+  for (let pixel = 0; pixel < rgba.length; pixel += 4) {
+    const ink = isInk(rgba, pixel, threshold);
+    const value = ink ? 0 : 255;
+    pixels[pixel] = value; pixels[pixel + 1] = value; pixels[pixel + 2] = value; pixels[pixel + 3] = 255;
+    if (ink) blackPixelCount += 1;
+  }
+  return { pixels, blackPixelCount };
 }
 
 function encodeBase64(bytes: Uint8Array): string {
@@ -88,7 +122,8 @@ async function sha256(bytes: Uint8Array): Promise<string> {
   return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, "0")).join("");
 }
 
-async function rasterize(artifact: RenderArtifact): Promise<Uint8ClampedArray> {
+/** Draw a RenderArtifact on white at one pixel per dot. */
+export async function rasterizeArtifact(artifact: RenderArtifact): Promise<Uint8ClampedArray> {
   const blob = new Blob([artifact.source], { type: artifact.mimeType });
   const objectUrl = URL.createObjectURL(blob);
   try {
@@ -114,7 +149,7 @@ export async function prepareLabelPrintIntent(artifact: RenderArtifact): Promise
   if (artifact.width !== LABEL_PRINTER_PROFILE.width || artifact.height !== LABEL_PRINTER_PROFILE.height) {
     throw new Error(`The Phomemo PM-241BT profile requires ${LABEL_PRINTER_PROFILE.width} × ${LABEL_PRINTER_PROFILE.height}.`);
   }
-  const packed = packMonochromePbm(await rasterize(artifact), artifact.width, artifact.height);
+  const packed = packMonochromePbm(await rasterizeArtifact(artifact), artifact.width, artifact.height);
   if (packed.blackPixelCount === 0) throw new Error("The prepared label has no black pixels.");
   return Object.freeze({
     taskId: crypto.randomUUID(),
