@@ -2,8 +2,10 @@ import type {
   LabelDocument,
   LabelElement,
   LabelImageElement,
+  WorkspaceCommand,
 } from "@tls/core";
 import { fitArtworkWithin } from "./artworkImport";
+import { LABEL_DOTS_PER_INCH } from "./labelMedia";
 
 export interface Point {
   x: number;
@@ -156,8 +158,6 @@ export const resizeImageFromCorner = (
     : geometry;
 };
 
-/** The PM-241-BT prints 8 dots per millimetre. */
-export const LABEL_DOTS_PER_INCH = 203.2;
 export const MIN_IMAGE_SCALE_PERCENT = 10;
 /** Default scale for imported raster images so all edges keep a printable margin. */
 export const DEFAULT_IMAGE_IMPORT_SCALE_PERCENT = 90;
@@ -245,4 +245,45 @@ export const printedCropSize = (image: LabelImageElement): Size | null => {
   const width = Math.min(image.width, crop.width * scale) / LABEL_DOTS_PER_INCH;
   const height = Math.min(image.height, crop.height * scale) / LABEL_DOTS_PER_INCH;
   return (image.rotation ?? 0) % 180 === 0 ? { width, height } : { width: height, height: width };
+};
+
+/** Where an element sits on the label once its quarter turn is applied. */
+export const elementBounds = (element: LabelElement): ElementGeometry => {
+  const sideways = element.type === "image" && (element.rotation ?? 0) % 180 !== 0;
+  if (!sideways) return { x: element.x, y: element.y, width: element.width, height: element.height };
+  return {
+    x: element.x + (element.width - element.height) / 2,
+    y: element.y + (element.height - element.width) / 2,
+    width: element.height,
+    height: element.width,
+  };
+};
+
+/** Move an element by a few dots. Images stay on the label; text and rectangles move freely. */
+export const nudgeElement = (element: LabelElement, dx: number, dy: number, label: Size): Point => {
+  if (element.type !== "image") return { x: element.x + dx, y: element.y + dy };
+  const moved = constrainImageGeometry({ x: element.x + dx, y: element.y + dy, width: element.width, height: element.height },
+    element.rotation ?? 0, label);
+  return { x: moved.x, y: moved.y };
+};
+
+const PASTE_OFFSET = 20;
+
+/**
+ * The command that pastes a copied element into a document under a new id.
+ * It lands where it was copied from, stepping aside while that spot is taken,
+ * so pasting onto another page keeps the position and pasting twice does not stack.
+ */
+export const pasteCommand = (copied: LabelElement, document: LabelDocument, newId: string): WorkspaceCommand => {
+  let { x, y } = copied;
+  while (document.elements.some(element => element.x === x && element.y === y)) {
+    x += PASTE_OFFSET;
+    y += PASTE_OFFSET;
+  }
+  if (copied.type === "image") {
+    const placed = constrainImageGeometry({ x, y, width: copied.width, height: copied.height }, copied.rotation ?? 0, document.size);
+    return { type: "add-image", documentId: document.id, element: { ...copied, ...placed, id: newId } };
+  }
+  if (copied.type === "text") return { type: "add-text", documentId: document.id, element: { ...copied, x, y, id: newId } };
+  return { type: "add-rectangle", documentId: document.id, element: { ...copied, x, y, id: newId } };
 };

@@ -8,12 +8,24 @@ Printer discovery and delivery belong to Fleet. The web app can prepare one fixe
 
 - `packages/core`: canonical `LabelDocument`, Workspace edits, and SVG `RenderArtifact` generation
 - `apps/mcp`: local stdio tools for creating, editing, and previewing labels
-- `apps/web`: static human editor with direct dragging, visual crop with one-tap QR code detection, a Size control, deterministic centered crop or whole-image fit, quarter-turn rotation, element copy/paste, image or PDF import, and one-attempt `PrintIntent` preparation
+- `apps/web`: static, canvas-first human editor. The label sits in a ruled print zone drawn one unit per printed dot, with a Thermal preview of the exact one-bit dots that print. Direct drag, resize and quarter-turn rotation, visual crop with one-tap **Find label or QR**, a Size control, element copy/paste (across PDF pages too), image or PDF import, and one-attempt `PrintIntent` preparation
 - `services/pi-print-node`: lightweight Python Raspberry Pi receiver, Streamable HTTP MCP endpoint (`/mcp`), bounded Phomemo PM-241-BT / OctoPrint adapter, and deploy script (`scripts/deploy-pi-label-studio.sh`) — see [services/pi-print-node/README.md](services/pi-print-node/README.md)
 
-The old Konva editor and Express app remain in Git history and the working tree as reference while the rewrite proves its replacement seams. The Express app is not part of the default development command.
+- `packages/templates`: label template JSON packs (data only)
 
-Both adapters currently keep their own in-memory session. MCP edits do not appear automatically in the web editor yet.
+The old Konva editor and Express app are retired; they remain in Git history only.
+
+### Sessions
+
+Each adapter keeps its own in-memory session, and the editor says so on screen:
+
+| Session | Lives in | Shares |
+| --- | --- | --- |
+| Browser editor | This browser tab, memory only | Uploads on the print node, the printer |
+| Local MCP (`apps/mcp`) | The MCP process | Nothing |
+| Pi MCP (`/mcp`) | The print node process | Uploads on the print node, the printer |
+
+MCP edits do not appear in the web editor, and the reverse. The only shared surfaces are the print node's upload store and the printer itself.
 
 ## Run the label editor
 
@@ -28,12 +40,15 @@ The production web build uses relative assets and system fonts. It can be served
 
 ## Editing and printing
 
+- The canvas is the print zone: 100 × 150 mm, 800 × 1200 dots at 203 dpi, with inch rulers and a dashed 3 mm safe-margin guide (**Guides** hides it). **Thermal** shows the exact one-bit dots a `PrintIntent` would carry; **Design** shows the artwork before thresholding. **Fit** scales the label to the window and **1:1** draws it at physical size.
+- Drag an element to move it, drag an image's corner handles to resize it, and use the turn handle for a quarter turn. Arrow keys nudge the selection one dot (ten with Shift). Ctrl/Cmd+C, Ctrl/Cmd+V and Ctrl/Cmd+D copy, paste and duplicate; a copied element can be pasted onto another PDF page.
+- On a wide screen the inspector (Selection, Layers, Uploads, Print intent) is docked beside the canvas. On a phone the same sections open as a sheet from **Controls**.
 - To cut the shipping label out of a return PDF, choose Crop, then **Find label or QR**. It boxes the block of the page around the label's bar codes (staying inside dashed cut lines) and turns it upright using the direction the bar codes read. PDF pages import at 216 dpi, just above the printer's 203 dpi, so the bars print at full sharpness.
 - To blow up a QR code from a screenshot, choose Crop, then Find label or QR. With no bar codes on the page it finds the QR code, and the crop keeps the white quiet zone scanners need, and Use crop scales it to the largest size the label allows. Controls → Size shrinks it again (the panel shows the printed size in inches).
 
 - Undo and redo up to 40 edits using the toolbar or Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z. Framing and rotation each count as one edit. Edit history lasts for the current browser session.
-- The printer connection bar checks the fixed Pi adapter when the editor opens. Refresh it after reconnecting the Pi or printer. Printing checks readiness again before preparing a label.
-- Print results remain visible until dismissed, including on phones. An interrupted request is never retried automatically; check the printer before submitting again.
+- **Print intent** lists what will be sent (PrinterProfile, bitmap, media, one attempt, ink coverage), the readiness checks, and the last `TransportReceipt`. The editor checks the fixed Pi adapter when it opens; use **Refresh status** after reconnecting the Pi or printer. Printing checks readiness again before preparing a label.
+- Print results remain visible until dismissed, including on phones. An interrupted request is never retried automatically; check the printer before submitting again. A `TransportReceipt` proves the print node accepted the bitmap, not that a label printed.
 - The standalone development server supports editing. Printing and saved uploads require Fleet's Pi service at the same origin.
 
 ## Run the MCP adapter
@@ -50,6 +65,7 @@ See `apps/mcp/README.md` for local client configuration and current boundaries.
 pnpm build
 pnpm typecheck
 pnpm test
+pnpm exec playwright test   # browser flows, phone and wide screen, all requests mocked
 ```
 
 ## Domain and agent instructions
@@ -62,7 +78,6 @@ pnpm test
 
 - `PLAN.md` describes the retired OFFNOVA and OpenClaw direction.
 - `RELEASE_NOTES_V1_DRAFT.md` describes the pre-rewrite editor.
-- `apps/api` is retained source reference and excluded from the default development, build, and typecheck commands.
 
 ## License
 
@@ -89,10 +104,10 @@ barcodes, and addresses before printing. Imports allow at most 50 PDF pages,
 
 ### Crop a shipping label out of a page
 
-Choose **Crop** in the bottom bar (or **Crop image** in Controls). With one image
+Choose **Crop** in the tool bar (or **Crop image** in the inspector). With one image
 on the page, no selection is needed. Cropping happens right on the label canvas:
 it shows the whole original page, even if the editor was using Fill label, and
-the crop tools take the place of the bottom bar.
+the crop tools sit under the canvas until the crop is used or cancelled.
 
 1. Drag a box around the shipping label, leaving its barcodes and white margins intact.
 2. Drag the box to move it or use its edge/corner handles to adjust it. Fine-tune

@@ -2,25 +2,11 @@
   "name": "@tls/templates",
   "private": true,
   "version": "0.1.0",
-  "type": "module",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    }
-  },
-  "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "dev": "tsc -p tsconfig.json --watch",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "echo 'lint not configured for @tls/templates yet'"
-  },
-  "dependencies": {
-    "@tls/core": "workspace:*"
-  },
-  "devDependencies": {
-    "typescript": "^5.6.3"
-  }
+  "description": "Template JSON packs (tls.template/v1). Data only; see TEMPLATE_GUIDE.md.",
+  "files": [
+    "index.json",
+    "full-size",
+    "sticker-sheets",
+    "TEMPLATE_GUIDE.md"
+  ]
 }

@@ -5,6 +5,7 @@ import { cropFromPixels, cropToPixels, drawCrop, FULL_CROP, moveCrop, normalizeC
   type CropHandle, type CropPoint, type CropRect } from "../lib/imageCrop";
 import { findLabelOrQr } from "../lib/codeFinder";
 import { findQrCode } from "../lib/qrCrop";
+import { Icon } from "./icons";
 
 const HANDLES: Array<{ id: CropHandle; name: string; x: number; y: number }> = [
   { id: "nw", name: "top left", x: 0, y: 0 }, { id: "n", name: "top", x: .5, y: 0 },
@@ -33,7 +34,7 @@ interface Props {
 
 /**
  * Crop directly on the label canvas: the canvas shows the whole original
- * image with the kept area outlined, and the bottom bar holds the crop tools.
+ * image with the kept area outlined, and the crop tools sit under it.
  */
 export function CanvasCrop({ image, paper, onCancel, onApply }: Props) {
   const surface = useRef<HTMLDivElement>(null);
@@ -67,11 +68,11 @@ export function CanvasCrop({ image, paper, onCancel, onApply }: Props) {
   }, []);
 
   const findCode = async (qrOnly = false) => {
-    setQrState({ busy: true, message: qrOnly ? "Looking for a QR code…" : "Looking for a shipping label or QR code…" });
+    setQrState({ busy: true, message: "Finding…" });
     try {
       const found = qrOnly ? await findQrCode(image.source).then(qr => qr && { kind: "qr" as const, ...qr }) : await findLabelOrQr(image.source);
       if (!found) {
-        setQrState({ busy: false, message: "No shipping label or QR code found. Drag a box around it instead." });
+        setQrState({ busy: false, message: "No label or QR found. Drag a box instead." });
         return;
       }
       setCrop(found.crop);
@@ -79,16 +80,16 @@ export function CanvasCrop({ image, paper, onCancel, onApply }: Props) {
       if (found.kind === "label") {
         setRotation(found.rotation);
         const codes = `${found.barcodes} bar code${found.barcodes === 1 ? "" : "s"}`;
-        const turn = found.rotation === 0 ? "It is already upright."
-          : found.rotationFromBarcodes ? `Turned it ${found.rotation}° so it reads upright.`
-          : `Turned it ${found.rotation}° to fit the label. Use Rotate if it reads upside down.`;
-        setQrState({ busy: false, qrOffered: found.qrSeen, message: `Found a shipping label with ${codes}. ${turn}` });
+        const turn = found.rotation === 0 ? "upright"
+          : found.rotationFromBarcodes ? `turned ${found.rotation}° upright`
+          : `turned ${found.rotation}° to fit · check direction`;
+        setQrState({ busy: false, qrOffered: found.qrSeen, message: `Shipping label · ${codes} · ${turn}` });
         return;
       }
       const sample = found.data.length > 48 ? `${found.data.slice(0, 48)}…` : found.data;
-      setQrState({ busy: false, message: `Found a QR code${sample ? ` (reads “${sample}”)` : ""}. The box keeps the white border scanners need.` });
+      setQrState({ busy: false, message: `QR code${sample ? ` · ${sample}` : ""} · quiet zone kept` });
     } catch {
-      setQrState({ busy: false, message: "This image could not be checked for a shipping label or QR code." });
+      setQrState({ busy: false, message: "This image could not be checked." });
     }
   };
 
@@ -174,20 +175,22 @@ export function CanvasCrop({ image, paper, onCancel, onApply }: Props) {
 
   return <>
     {createPortal(overlay, paper)}
-    <div className="canvas-crop-bar" role="toolbar" aria-label="Crop tools">
-      <p className="canvas-crop-message" role="status">{error || qrState.message
-        || (drawing ? "Drag a box around the part to keep. It will fill the label." : "Drag the box or its handles. Shaded areas are removed.")}
-        {!error && qrState.qrOffered && !qrState.busy && <> <button className="link-button" type="button" onClick={() => { void findCode(true); }}>Use the QR code instead</button></>}</p>
+    <div className="crop-bar" role="toolbar" aria-label="Crop tools">
+      <p className="crop-message" role="status">{error || qrState.message || (drawing ? "Drag a box to keep" : "Drag the box or its handles")}
+        {!error && qrState.qrOffered && !qrState.busy && <> <button className="link-button" type="button" onClick={() => { void findCode(true); }}>Use QR instead</button></>}</p>
       <details className="crop-numbers"><summary>Fine-tune with numbers</summary><div>{(["x", "y", "width", "height"] as const).map((field, index) =>
         <label key={field}>{["Left", "Top", "Width", "Height"][index]} (%)<input type="number" min={index < 2 ? 0 : 0.001} max="100" step="0.5"
           value={Math.round(crop[field] * 1000) / 10} onChange={event => { if (event.currentTarget.value === "") return;
             const value = event.currentTarget.valueAsNumber; if (Number.isFinite(value)) { setCrop(normalizeCrop({ ...crop, [field]: value / 100 })); setDrawing(false); } }} /></label>)}</div></details>
-      <div className="canvas-crop-buttons">
-        <button className="button" type="button" onClick={() => { void findCode(); }} disabled={!size || qrState.busy}>{qrState.busy ? "Finding…" : "Find label or QR"}</button>
+      <div className="crop-buttons">
+        {/* One tap does the usual job, so it leads until a box exists. */}
+        <button className={`button crop-find ${drawing ? "button-primary" : "button-accent"}`} type="button" onClick={() => { void findCode(); }}
+          disabled={!size || qrState.busy}><Icon name="find" />{qrState.busy ? "Finding…" : "Find label or QR"}</button>
+        <button className="button" type="button" aria-label={`Rotate label, now ${rotation}°`} onClick={() => setRotation(((rotation + 90) % 360) as Rotation)}>
+          <Icon name="rotate" size={16} />Rotate <span className="readout">{rotation}°</span></button>
         <button className="button" type="button" onClick={() => { setCrop(FULL_CROP); setDrawing(true); setQrState({ busy: false, message: "" }); }}>Reset</button>
-        <button className="button" type="button" aria-label={`Rotate label, now ${rotation}°`} onClick={() => setRotation(((rotation + 90) % 360) as Rotation)}>Rotate {rotation}°</button>
         <button className="button button-quiet" type="button" onClick={onCancel}>Cancel</button>
-        <button className="button button-primary" type="button" disabled={!pixels || Boolean(error)} onClick={apply}>Use crop</button>
+        <button className={`button ${drawing ? "" : "button-primary"}`} type="button" disabled={!pixels || Boolean(error)} onClick={apply}>Use crop</button>
       </div>
     </div>
   </>;

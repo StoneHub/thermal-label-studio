@@ -23,21 +23,19 @@ export function ImageSizeControl({ image, label, draft, disabled, onDraft, onCom
   const commitKeys = (event: React.KeyboardEvent) => {
     if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(event.key)) onCommit();
   };
-  return <div className="image-controls">
+  return <div className="field-group">
     <label className="field-label" htmlFor="image-size">Size</label>
     <div className="size-control">
       <input id="image-size" type="range" min={MIN_IMAGE_SCALE_PERCENT} max={100} step={1} value={percent} disabled={disabled}
         aria-valuetext={`${percent}% of the largest size that fits`}
         onChange={(event) => onDraft(event.currentTarget.valueAsNumber)}
         onPointerUp={() => onCommit()} onKeyUp={commitKeys} onBlur={() => onCommit()} />
-      <output htmlFor="image-size">{percent}%</output>
+      <output className="readout" htmlFor="image-size">{percent}%</output>
     </div>
-    <div className="property-button-row">
+    <div className="button-grid">
       <button className="button" type="button" disabled={disabled || percent <= MIN_IMAGE_SCALE_PERCENT} onClick={() => onCommit(Math.max(MIN_IMAGE_SCALE_PERCENT, percent - 10))}>Smaller</button>
       <button className="button" type="button" disabled={disabled || percent >= 100} onClick={() => onCommit(100)}>Largest</button>
     </div>
-    <p className="image-setting-summary">{printed
-      ? `Prints about ${printed.width.toFixed(1)} × ${printed.height.toFixed(1)} in`
-      : "100% is the largest size that fits the label."}</p>
+    {printed && <p className="readout">Prints about {printed.width.toFixed(1)} × {printed.height.toFixed(1)} in</p>}
   </div>;
 }

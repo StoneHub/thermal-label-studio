@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { packMonochromePbm, submitLabelPrintIntent, type LabelPrintIntent } from "./printIntent";
+import { monochromePixels, packMonochromePbm, submitLabelPrintIntent, type LabelPrintIntent } from "./printIntent";
 
 function pixel(r: number, g: number, b: number, a = 255): number[] {
   return [r, g, b, a];
@@ -24,6 +24,23 @@ describe("packMonochromePbm", () => {
     expect(Array.from(packed.bytes.slice(0, header.length))).toEqual(Array.from(header));
     expect(packed.bytes.at(-1)).toBe(0b10101110);
     expect(packed.blackPixelCount).toBe(5);
+  });
+
+  it("previews exactly the dots it packs", () => {
+    const rgba = new Uint8ClampedArray([
+      ...pixel(0, 0, 0), ...pixel(255, 255, 255), ...pixel(167, 167, 167), ...pixel(168, 168, 168),
+      ...pixel(255, 0, 0), ...pixel(0, 255, 0), ...pixel(0, 0, 255), ...pixel(0, 0, 0, 0),
+      ...pixel(10, 10, 10, 127), ...pixel(10, 10, 10, 128), ...pixel(250, 250, 250), ...pixel(90, 120, 60),
+    ]);
+    const packed = packMonochromePbm(rgba, 4, 3);
+    const preview = monochromePixels(rgba, 4, 3);
+    const header = new TextEncoder().encode("P4\n4 3\n").length;
+    const bits = Array.from({ length: 12 }, (_, index) => (packed.bytes[header + Math.floor(index / 4)] >> (7 - (index % 4))) & 1);
+    const shown = Array.from({ length: 12 }, (_, index) => preview.pixels[index * 4] === 0 ? 1 : 0);
+    expect(shown).toEqual(bits);
+    expect(preview.blackPixelCount).toBe(packed.blackPixelCount);
+    expect(Array.from({ length: 12 }, (_, index) => preview.pixels[index * 4 + 3])).toEqual(Array(12).fill(255));
+    expect(() => monochromePixels(new Uint8ClampedArray(4), 2, 1)).toThrow(/does not match/);
   });
 
   it("rejects mismatched pixel buffers", () => {
