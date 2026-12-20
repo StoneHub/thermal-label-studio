@@ -121,7 +121,9 @@ test('touch crop on the canvas applies to the image and keeps other content', as
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: box.x + box.width * .9, y: box.y + box.height * .45 }] });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await page.getByText('Fine-tune with numbers', { exact: true }).click();
-  await expect(page.getByLabel('Width (%)', { exact: true })).toHaveValue('80');
+  // Touch points land on whole screen pixels, and the crop surface is rarely a whole number of
+  // pixels wide, so the 10%-90% drag reads as 80% give or take a pixel (about 0.3%).
+  await expect.poll(async () => Number(await page.getByLabel('Width (%)', { exact: true }).inputValue())).toBeCloseTo(80, 0);
   await page.getByRole('button', { name: 'Use crop' }).click();
   await expect(page.getByRole('toolbar', { name: 'Crop tools' })).not.toBeVisible();
   // The label comes back with the crop applied and the text untouched.
