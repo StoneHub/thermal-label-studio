@@ -34,7 +34,7 @@ if [[ -n "$service_user" && ! "$service_user" =~ ^[a-z_][a-z0-9_-]*$ ]]; then
 fi
 
 stage_dir=$(mktemp -d /tmp/fleet-label-studio-stage.XXXXXX)
-archive=$(mktemp /tmp/fleet-label-studio-deploy.XXXXXX.tgz)
+archive=$(mktemp /tmp/fleet-label-studio-deploy.XXXXXX)
 cleanup() {
   rm -rf -- "$stage_dir"
   rm -f -- "$archive"
