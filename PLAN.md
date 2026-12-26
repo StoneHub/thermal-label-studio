@@ -52,7 +52,7 @@ Build an execution-ready Thermal Label Studio that supports:
    - preview PNG (web)
    - print bitmap (800px width, monochrome)
 4. **Print service** calls:
-   - `bash /home/monroe/clawd/pi_printer/thermal_print.sh "<rendered-file-path>"`
+   - `bash <print-host>/thermal_print.sh "<rendered-file-path>"`
 5. **Automation adapter** exposes OpenClaw-friendly endpoints and Telegram flow helpers
 
 ## Key Non-Functional Requirements
@@ -187,7 +187,7 @@ Base: `/api/v1`
    - ensure no alpha ambiguities
 5. Persist artifact (e.g., `/tmp/thermal-label-studio/jobs/<id>.png`)
 6. Execute print script:
-   - `bash /home/monroe/clawd/pi_printer/thermal_print.sh "<artifact-path>"`
+   - `bash <print-host>/thermal_print.sh "<artifact-path>"`
 7. Capture stdout/stderr + exit code
 8. Update job status and logs
 
