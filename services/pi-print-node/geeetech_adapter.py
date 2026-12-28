@@ -14,7 +14,6 @@ import fcntl
 import hashlib
 from http.client import HTTPException
 import json
-import math
 import os
 from pathlib import Path
 import re
@@ -133,6 +132,12 @@ def validate_manifest(raw: Any) -> dict:
                 or type(entry.get('size')) is not int or not 0 < entry['size'] <= MAX_GCODE_BYTES
                 or entry.get('material') != 'PLA'):
             raise AdapterError(503, 'Invalid approved 3D file record.')
+        if 'preheatTargets' in entry:
+            targets = object_value(entry['preheatTargets'])
+            if (set(targets) != {'bed', 'tool0'}
+                    or type(targets['bed']) is not int or not 0 < targets['bed'] <= 50
+                    or type(targets['tool0']) is not int or not 170 <= targets['tool0'] <= 215):
+                raise AdapterError(503, 'Invalid reviewed M1 PLA preheat targets.')
     return value
 
 
@@ -224,7 +229,7 @@ class GeeetechAdapter:
             if receipt.get('state') not in ('started',):
                 raise AdapterError(409, 'An earlier 3D start is unresolved; manual review is required. Do not retry.')
 
-    def _readiness(self, client: OctoPrint, config: dict) -> dict:
+    def _readiness(self, client: OctoPrint, config: dict, *, preheated: bool | None = False) -> dict:
         current = object_value(client.connection().get('current'))
         printer = client.printer()
         state = object_value(printer.get('state'))
@@ -241,13 +246,25 @@ class GeeetechAdapter:
                 or any(flags.get(name, False) is not False for name in ('finishing', 'resuming'))):
             raise AdapterError(409, 'The M1 is not confirmed idle and ready.')
         temperatures = object_value(printer.get('temperature'))
+        targets, readings = {}, {}
         for name in ('bed', 'tool0'):
             item = object_value(temperatures.get(name))
             actual, target = item.get('actual'), item.get('target')
-            if (type(actual) not in (int, float) or not math.isfinite(actual)
-                    or not 0 <= actual <= 50 or type(target) not in (int, float) or target != 0
-                    or type(item.get('offset')) not in (int, float) or item['offset'] != 0):
-                raise AdapterError(409, 'The M1 heaters must be off, below 50 C, with zero offsets before a canary.')
+            if (any(type(n) not in (int, float) or not 0 <= n <= 230
+                    for n in (actual, target, item.get('offset')))
+                    or item['offset'] != 0):
+                raise AdapterError(409, 'M1 readings must be valid with zero offsets.')
+            targets[name], readings[name] = target, actual
+        # Only status may discover the mode. Start requires explicit opt-in.
+        if preheated is None:
+            preheated = any(targets.values())
+        if preheated:
+            if not any(f.get('preheatTargets') == targets for f in config['files'].values()):
+                raise AdapterError(409, 'M1 preheat does not match an approved file.')
+            if any(abs(readings[k] - target) > 5 for k, target in targets.items()):
+                raise AdapterError(409, 'Wait for both M1 heaters to reach the reviewed preheat.')
+        elif any(targets.values()) or max(readings.values()) > 50:
+            raise AdapterError(409, 'Cold start requires heaters off and at most 50 C.')
         profile = client.profile(config['printerProfileId'])
         volume = object_value(profile.get('volume'))
         # OctoPrint returns the profile object directly for the specific-profile API.
@@ -261,7 +278,8 @@ class GeeetechAdapter:
                 or profile.get('heatedBed') is not True):
             raise AdapterError(409, 'The current printer profile differs from the verified M1 configuration.')
         return {'connection': 'Operational', 'port': current['port'], 'profileId': config['printerProfileId'],
-                'model': config['model'], 'idle': True, 'heaterTargets': {'bed': 0, 'tool0': 0}}
+                'model': config['model'], 'idle': True, 'heaterTargets': targets,
+                'requiresPreheatedIntent': preheated, 'heaterReadings': readings}
 
     def status(self) -> dict:
         configured = False
@@ -270,12 +288,14 @@ class GeeetechAdapter:
             client = credential_client()
             configured = True
             self._interlock()
-            evidence = self._readiness(client, config)
+            evidence = self._readiness(client, config, preheated=None)
             return {'printer': 'geeetech-m1', 'configured': True, 'ready': True,
                     'detail': 'The paired M1 is idle and ready for an approved existing file.',
                     'evidence': evidence,
                     'approvedFiles': [{'fileId': k, 'sha256': v['sha256'], 'material': v['material']}
-                                      for k, v in config['files'].items()]}
+                                      for k, v in config['files'].items()
+                                      if not evidence.get('requiresPreheatedIntent')
+                                      or v.get('preheatTargets') == evidence['heaterTargets']]}
         except AdapterError as error:
             return {'printer': 'geeetech-m1', 'configured': configured, 'ready': False, 'detail': error.detail}
 
@@ -288,8 +308,9 @@ class GeeetechAdapter:
 
     def start(self, intent: Any) -> dict:
         fields = {'taskId', 'maxAttempts', 'printer', 'fileId', 'sha256'}
-        if not isinstance(intent, dict) or set(intent) != fields:
-            raise AdapterError(400, 'Only taskId, maxAttempts, printer, fileId and sha256 are accepted.')
+        if (not isinstance(intent, dict) or set(intent) not in (fields, fields | {'preheated'})
+                or type(intent.get('preheated', False)) is not bool):
+            raise AdapterError(400, 'Only taskId, maxAttempts, printer, fileId, sha256 and optional boolean preheated are accepted.')
         task_id = intent['taskId']
         if not isinstance(task_id, str) or TASK_ID.fullmatch(task_id) is None:
             raise AdapterError(400, 'taskId has an invalid format.')
@@ -307,7 +328,11 @@ class GeeetechAdapter:
             if entry is None or intent['sha256'] != entry['sha256']:
                 raise AdapterError(400, 'fileId and sha256 must identify the same approved existing file.')
             client = credential_client()
-            evidence = self._readiness(client, config)
+            preheated = intent.get('preheated', False)
+            if preheated and 'preheatTargets' not in entry:
+                raise AdapterError(409, 'This file is not approved for a preheated start.')
+            selected = {**config, 'files': {intent['fileId']: entry}}
+            evidence = self._readiness(client, selected, preheated=preheated)
             self._file_info(client, entry)
             content = client.file_bytes(entry['path'], entry['size'])
             if len(content) != entry['size'] or hashlib.sha256(content).hexdigest() != entry['sha256']:
@@ -315,7 +340,7 @@ class GeeetechAdapter:
             del content
             # Recheck after download, immediately before reserving the one start.
             self._file_info(client, entry)
-            self._readiness(client, config)
+            evidence = self._readiness(client, selected, preheated=preheated)
             result = {'schemaVersion': 1, 'taskId': task_id, 'printer': 'geeetech-m1',
                       'status': 'failed', 'state': 'submitting', 'maxAttempts': 1, 'attempts': 0,
                       'createdAt': datetime.now(timezone.utc).isoformat(),

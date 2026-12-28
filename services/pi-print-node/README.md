@@ -57,7 +57,7 @@ Before enabling the service, verify the live CUPS queue and USB URI. Before expo
 
 ## Bounded 3D start
 
-`GET /api/status` preserves the existing label fields and adds `threeD` with fixed readiness evidence. `POST /api/start-3d-existing` accepts exactly:
+`GET /api/status` preserves the existing label fields and adds `threeD` with fixed readiness evidence. `POST /api/start-3d-existing` accepts this cold-start request:
 
 ```json
 {
@@ -71,7 +71,9 @@ Before enabling the service, verify the live CUPS queue and USB URI. Before expo
 
 The repository allowlist ships disabled. The approved 2026-11-03 deployment enabled its single reviewed canary entry on the Pi; the dated observation records the sample start and outcome. The only reviewed entry names the existing, previously successful `GM1_tmpmncwvukhstandalone_foot.stl.gcode`; no G-code is embedded, generated, uploaded, sliced or modified. Its 701522-byte SHA-256 and OctoPrint SHA-1 are pinned. An alias and matching SHA-256 bind each request to that reviewed artifact; extra fields, raw paths and URLs are rejected.
 
-The adapter uses authenticated `http://127.0.0.1:5000` only, with proxies and redirects disabled. It checks the connected CH340 device against the stable serial symlink and USB identity, 250000 baud, the paired `_default` M1 profile/model, its rectangular 100 x 110 x 100 mm volume with a lower-left origin and no custom box, one 0.4 mm extruder, idle/ready flags, and heaters off below 50 C with zero temperature offsets. The pairing is USB/profile evidence, not a fresh firmware challenge. The prior live firmware identity remains in the dated observation. The approved file digest is the review boundary for its G-code, settings and dimensions; adding another file requires a separate review and allowlist change.
+The adapter uses authenticated `http://127.0.0.1:5000` only, with proxies and redirects disabled. It checks the connected CH340 device against the stable serial symlink and USB identity, 250000 baud, the paired `_default` M1 profile/model, its rectangular 100 x 110 x 100 mm volume with a lower-left origin and no custom box, one 0.4 mm extruder, idle/ready flags, and zero temperature offsets. Cold starts require heater targets off and readings at or below 50 C. The pairing is USB/profile evidence, not a fresh firmware challenge. The prior live firmware identity remains in the dated observation. The approved file digest is the review boundary for its G-code, settings and dimensions; adding another file requires a separate review and allowlist change.
+
+For an operator-preheated PLA start, the root-owned file entry must also pin `"preheatTargets": {"bed": 50, "tool0": 190}` (example in °C). Use only reviewed targets compatible with that file: integer bed 1–50 and nozzle 170–215. Status lists only matching files when warm. When `evidence.requiresPreheatedIntent` is true, include `"preheated": true` in the approved single start. Both targets must match exactly and readings must be within 5 °C on both checks. This option never sets a temperature or changes firmware protections.
 
 Before the sole mutating request, it verifies file metadata, downloads and hashes the actual existing bytes, then rechecks metadata and current readiness. A process-shared file lock excludes concurrent starts. An exclusive task receipt is fsynced, along with its directory, before the side effect. The one backend mutation is OctoPrint's documented file selection with `print: true`; there are no upload, slice, arbitrary G-code, heat/motion or cancel endpoints. Three bounded readback polls may establish `Printing` for the exact file. Only that observation returns `status: started`, `attempts: 1`; physical completion remains unknown. A 204 response alone never proves Printing.
 
