@@ -151,6 +151,50 @@ class AdapterTests(unittest.TestCase):
             with self.subTest(field=field, value=value): self.reject()
             self.client.printer_data['temperature']['bed'][field] = original
 
+    def preheat(self):
+        self.client.printer_data['temperature'] = {
+            'bed': {'actual': 49.35, 'target': 50, 'offset': 0},
+            'tool0': {'actual': 190.06, 'target': 190, 'offset': 0}}
+        config = g.load_manifest.return_value
+        config['files']['cold-only'] = copy.deepcopy(ENTRY)
+        config['files']['canary-v1']['preheatTargets'] = {'bed': 50, 'tool0': 190}
+        g.validate_manifest(config)
+
+    def test_preheat_requires_both_file_and_intent(self):
+        self.preheat()
+        status = self.adapter.status()
+        self.assertTrue(status['ready'])
+        self.assertTrue(status['evidence']['requiresPreheatedIntent'])
+        self.assertEqual([f['fileId'] for f in status['approvedFiles']], ['canary-v1'])
+        self.reject()
+        self.reject(400, preheated=1)
+        self.reject(preheated=True, fileId='cold-only')
+        self.assertEqual(self.start(preheated=True)['status'], 'started')
+        self.assertEqual(self.receipt()['evidence']['heaterTargets'], {'bed': 50, 'tool0': 190})
+        self.assertEqual(self.client.posts, ['approved.gcode'])
+
+    def test_preheat_fails_closed(self):
+        self.preheat()
+        for key, val in [('target', 191), ('actual', 196), ('actual', 169), ('offset', 1),
+                         ('actual', float('nan')), ('target', True), ('offset', None)]:
+            with self.subTest(key=key, val=val), patch.dict(
+                    self.client.printer_data['temperature']['tool0'], {key: val}):
+                self.assertFalse(self.adapter.status()['ready'])
+                self.reject(preheated=True)
+        with patch.dict(self.client.printer_data['state']['flags'], printing=True):
+            self.reject(preheated=True)
+        with patch.dict(g.load_manifest.return_value['files']['canary-v1']['preheatTargets'], bed=61):
+            with self.assertRaises(g.AdapterError):
+                g.validate_manifest(g.load_manifest.return_value)
+
+    def test_preheat_rechecked_after_download(self):
+        self.preheat()
+        def drift(*args):
+            self.client.printer_data['temperature']['bed']['target'] = 60
+            return BODY
+        self.client.file_bytes = drift
+        self.reject(preheated=True)
+
     def test_changed_origin_size_type_path_or_sha1_blocks(self):
         for key, value in [('origin', 'sdcard'), ('size', 1), ('type', 'model'),
                            ('path', 'other.gcode'), ('hash', '0'*40)]:
