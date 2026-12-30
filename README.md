@@ -76,7 +76,6 @@ pnpm exec playwright test   # browser flows, phone and wide screen, all requests
 
 ## Legacy reference
 
-- `PLAN.md` describes the retired OFFNOVA and OpenClaw direction.
 - `RELEASE_NOTES_V1_DRAFT.md` describes the pre-rewrite editor.
 
 ## License
